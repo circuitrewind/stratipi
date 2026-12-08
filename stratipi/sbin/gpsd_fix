@@ -3,6 +3,16 @@
 BIN=/usr/bin
 SERVICE=/usr/sbin/service
 
+
+# RESTART CHRONYD IF STOPPED
+if ! $SERVICE chronyd status >/dev/null 2>&1; then
+	echo 'chronyd not running, starting chronyd...'
+	$SERVICE chronyd start
+	/bin/sleep 2
+fi
+
+
+# RESTART GPSD IF STOPPED
 if ! $SERVICE gpsd status >/dev/null 2>&1; then
 	echo 'gpsd not running, restarting gpsd...'
 	$SERVICE gpsd restart
