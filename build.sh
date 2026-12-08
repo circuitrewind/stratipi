@@ -383,7 +383,7 @@ for_dep 'run_hook "$PROJECT_DIR/pre-package.sh"' || exit 1
 # INSTALL PACKAGES FOR EVERY DEPENDENCY
 println "Installing FreeBSD pkgbase and user packages"
 [ -n "$PKG_LIST" ] || { println "No packages to install!"; exit 1; }
-pkg -r $ROOT -o REPOS_DIR=$ROOT/etc/pkg install -y $PKG_LIST
+pkg -r $ROOT -o COMPRESSION_LEVEL=0 -o REPOS_DIR=$ROOT/etc/pkg install -y $PKG_LIST
 
 
 # STORE PACKAGES/VERSIONS USED FOR THE BUILD IN AN AUDIT LOG
