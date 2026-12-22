@@ -17,7 +17,7 @@ end
 
 -- RUN prog; ERROR OUT ON NONZERO EXIT
 local function run(prog, args)
-	local _, how, code = os.execute(prog .. " " .. table.concat(args, " "))
+	local _, how, code = os.execute(prog .. " " .. table.concat(args or {}, " "))
 	if not (how == "exit" and code == 0) then
 		error(string.format("command failed: %s %s (%s %s)",
 			prog, table.concat(args, " "), how or "?", code or -1), 0)
@@ -164,8 +164,19 @@ local ok, err = pcall(function()
 	run("zpool", { "list", zpool })
 
 	printf("Zeroing last %dMB on %s", clear_mb, disk)
-	run("dd", { "if=/dev/zero", "of=" .. disk, "bs=" .. sector_size,
-		"seek=" .. clear_seek, "count=" .. clear_sectors })
+	-- TWO-STAGE ZERO: 256KB CHUNKS FROM THE FIRST BOUNDARY AT/AFTER clear_seek, THEN THE UNEVEN REMAINDER
+	local chunk		= 256 * 1024
+	local zero_start	= (clear_seek * sector_size + chunk - 1) // chunk * chunk
+	local zero_span		= (clear_seek + clear_sectors) * sector_size - zero_start
+	local zero_full		= zero_span // chunk
+	run("dd", { "if=/dev/zero", "of=" .. disk, "bs=" .. chunk,
+		"seek=" .. zero_start // chunk, "count=" .. zero_full })
+	local zero_tail		= zero_span - zero_full * chunk
+	if zero_tail > 0 then
+		run("dd", { "if=/dev/zero", "of=" .. disk, "bs=" .. sector_size,
+			"seek=" .. (zero_start + zero_full * chunk) // sector_size,
+			"count=" .. zero_tail // sector_size })
+	end
 	run("sync")
 
 	printf("Resizing partition %s", vdev)
