@@ -1,0 +1,252 @@
+#!/usr/libexec/flua
+-- build — the stratipi image builder (flua rebuild of build.sh)
+
+-- PATHS ARE BASED ON THIS BUILD SCRIPT, RESOLVED TO AN ABSOLUTE DIR
+local posix = require("posix")
+local script_path = debug.getinfo(1, "S").source:match("^@(.+)$") or "./build"
+local script_dir = assert(posix.libgen.dirname(posix.stdlib.realpath(script_path)))
+package.path = script_dir .. "/src/?.lua;" .. package.path
+
+local print = require("print")
+local fs = require("fs")
+local run = require("run")
+local project = require("project")
+local hooks = require("hooks")
+local disk = require("disk")
+local efi = require("efi")
+local pkg = require("pkg")
+local zfs = require("zfs")
+local zpool = require("zpool")
+local uid = require("uid")
+local cleanup = require("cleanup")
+
+-- FATAL: REPORT TO STDERR AND EXIT
+local function die(msg)
+	io.stderr:write(msg .. "\n")
+	os.exit(1)
+end
+
+-- PARSE COMMAND LINE: TARGET + OPTIONAL clean/-l/-c, IN ANY ORDER
+local compress = os.getenv("compress")
+if compress == nil or compress == "" then
+	compress = "zstd-9"
+end
+local logging = os.getenv("log") == "1"
+local target, clean
+local i = 1
+while i <= #arg do
+	local opt = arg[i]
+	if opt == "-l" then
+		logging = true
+	elseif opt == "-c" then
+		i = i + 1
+		compress = arg[i]
+		if compress == nil then
+			die("Invalid option")
+		end
+		compress = compress:gsub("^=", "")
+	elseif opt:match("^-c=") then
+		compress = opt:match("^-c=(.*)")
+	elseif opt == "clean" then
+		clean = true
+	elseif target == nil and not opt:match("^%-") then
+		target = opt:gsub("/$", "")
+	else
+		die("Invalid option")
+	end
+	i = i + 1
+end
+
+if target == nil then
+	die("Usage: " .. (arg[0] or "build")
+		.. " <target> [clean] [-l] [-c <compressor>]")
+end
+
+-- PATHS ARE BASED ON THIS BUILD SCRIPT AND PROJECT FOR THIS BUILD
+local build = {
+	script_dir = script_dir,
+	target = target,
+	compress = compress,
+}
+
+local build_dir = script_dir .. "/" .. target
+if not fs.is_dir(build_dir) then
+	die("Error: target directory not found: " .. build_dir)
+end
+
+-- MUST BE ROOT BEFORE ANY PRIVILEGED WORK (NO geteuid IN FLUA posix)
+local uid_out, uid_code = run.capture("id", { "-u" })
+if uid_code ~= 0 or uid_out:gsub("%s", "") ~= "0" then
+	die("Error: must be run as root")
+end
+
+local ok, err = pcall(function()
+
+	-- PULL FULL DEPENDENCY TREE FOR THIS PROJECT
+	build.deps = project.resolve(target, script_dir)
+
+	-- MERGE CHAIN CONFIGS, ENSURE THIS IS A REAL TARGET, APPLY DEFAULTS
+	project.config(build)
+
+	print.set_label(build.label)
+
+	-- VALIDATE THE USER-FACING VALUES BEFORE PRIVILEGED WORK USES THEM
+	project.validate(build)
+
+	-- LOG MODE: RE-EXEC THE WHOLE SESSION UNDER sh, SO EVERYTHING THE BUILD
+	-- PRINTS LANDS IN THE LOG FILE AND ON STDIO AT THE SAME TIME. THE CHILD
+	-- RUNS WITHOUT -l (log SET EMPTY) SO IT DOES NOT RE-EXEC; THE rc FILE
+	-- PROPAGATES THE CHILD'S EXIT STATUS THROUGH THE PIPELINE.
+	if logging then
+		local args = { run.quote(posix.stdlib.realpath(script_path)) }
+		for j = 1, #arg do
+			if arg[j] ~= "-l" then
+				args[#args + 1] = run.quote(arg[j])
+			end
+		end
+		local rc = os.tmpname()
+		local ok2 = os.execute(string.format(
+			"(log= %s 2>&1; echo $? > %s) | tee %s; exit $(cat %s; rm -f %s)",
+			table.concat(args, " "), rc, run.quote(build.log_file), rc, rc))
+		os.exit(ok2 and 0 or 1)
+	end
+
+	project.summary(build)
+
+	-- CLEAN: RECOVER LEFTOVER STATE AND REMOVE BUILD ARTIFACTS, THEN DONE
+	if clean then
+		cleanup.clean(build)
+		return
+	end
+
+	-- FROM HERE ON, ANY FAILURE RUNS CLEANUP (PARITY WITH trap ... EXIT)
+	build.trap = true
+
+	-- CREATE OUR TEMPORARY DIRECTORY
+	build.root = fs.mktemp(build.target)
+	build.pool = build.root:match("([^/]+)$")
+	build.zroot = build.root:match("^(.*)/[^/]+$") or "/"
+
+	-- COLLECT HOST-LEVEL ITEMS FROM EVERY DEPENDENCY PROJECT
+	local builddeps = project.tokens(build, "builddeps")
+	local pkglist = project.tokens(build, "pkglist")
+
+	pkg.builddeps(builddeps)
+
+	-- REMOVE OLD IMAGE FILES FROM A PREVIOUS BUILD
+	print.header("Cleaning up old image files")
+	cleanup.remove_artifacts(build)
+
+	-- CREATE AND SIZE THE IMAGE FILE
+	print.header("Creating " .. build.image .. " of size " .. build.image_size)
+	run.run("truncate", { "-s", build.image_size, build.image })
+
+	-- CREATE A NEW MEMORY DEVICE AND PARTITION TABLE
+	disk.disk(build)
+
+	-- CREATE AND MOUNT THE ZPOOL/ZFS FILE SYSTEM
+	-- MUST COME BEFORE FAT32 DUE TO MOUNT POINTS
+	print.header("Creating ZFS zpool: " .. build.target .. " (" .. build.pool
+		.. ") on " .. build.vdev)
+	zpool.create(build)
+	print.text("")
+	zpool.list(build.pool)
+
+	-- SCAN EACH DEPENDENCY FOR A "datasets" FILE
+	project.each(build, function(build, proj, dir)
+		if fs.is_file(dir .. "/datasets") then
+			print.header("Creating ZFS datasets for " .. proj)
+			zfs.load(dir .. "/datasets", build.pool)
+		end
+	end)
+
+	-- SET BOOTFS TO ROOT DATASET
+	print.header("Setting up ZFS boot environment")
+	zpool.set_bootfs(build.pool, "ROOT/default")
+	zfs.mount(build.pool .. "/ROOT/default", build.zroot)
+
+	-- CREATE FAT32 FILE SYSTEM ON EFI PARTITION, MOUNT IT, COPY EFI FILES
+	efi.part(build)
+
+	-- SET UP THE HOST-SIDE PACKAGE CACHE AND SYMLINK IT INTO THE IMAGE
+	pkg.cache(build)
+
+	-- PRE-COPY KEYS NEEDED FOR PKG / PKGBASE
+	pkg.repos(build)
+
+	build.metalog = build.root .. "/" .. build.target .. ".metalog"
+
+	-- RUN PRE-PACKAGE HOOK FOR EVERY DEPENDENCY
+	project.each(build, function(build, proj, dir)
+		hooks.run_hook(build, dir, "pre-package")
+	end)
+
+	-- INSTALL PACKAGES FOR EVERY DEPENDENCY
+	pkg.install(build, pkglist)
+
+	-- STORE PACKAGES/VERSIONS USED FOR THE BUILD IN AN AUDIT LOG
+	pkg.manifest(build)
+
+	-- FIX FILE/FOLDER PERMISSIONS FOR CUSTOM USERS
+	print.header("Fixing file and folder permissions")
+	uid.apply(build.metalog, build.root)
+	fs.remove(build.metalog)
+
+	-- RUN POST-PACKAGE / PRE-INSTALL HOOKS FOR EVERY DEPENDENCY
+	project.each(build, function(build, proj, dir)
+		hooks.run_hook(build, dir, "post-package")
+	end)
+	project.each(build, function(build, proj, dir)
+		hooks.run_hook(build, dir, "pre-install")
+	end)
+
+	-- INSTALL THE OVERLAY FILESYSTEM (DIRECTORIES ONLY)
+	-- MUST RUN AFTER efi.part: boot/ FILES HERE WRITE THROUGH TO THE FAT
+	project.each(build, function(build, proj, dir)
+		print.header("Installing files for " .. proj)
+		for _, name in ipairs(fs.list(dir)) do
+			if fs.is_dir(dir .. "/" .. name) then
+				fs.copy(dir .. "/" .. name, build.root, "-vRP")
+			end
+		end
+	end)
+
+	-- GENERATE VERSION FILE WITH BUILD DATE
+	print.header("Generating version file")
+	local version = os.date("%Y-%m-%d")
+	fs.write(build.root .. "/etc/version", version .. "\n")
+	print.text(version)
+
+	-- INSTALL THE BOOTLOADER
+	efi.loader(build)
+
+	-- RUN POST-INSTALL HOOK FOR EVERY DEPENDENCY
+	project.each(build, function(build, proj, dir)
+		hooks.run_hook(build, dir, "post-install")
+	end)
+
+	-- CLEANUP TEMPORARY CACHE SYMLINK
+	print.header("Unlinking package cache")
+	fs.remove(build.root .. "/var/cache/pkg")
+
+	-- SET ZFS PROPERTIES, TAKE THE FACTORY SNAPSHOT, SEND IT, AND AUDIT
+	zfs.finalize(build)
+
+	-- CLEANUP ALL THE TEMPORARY STUFF WE DID
+	cleanup.cleanup(build)
+
+	-- COMPRESS FINAL IMAGE FILE
+	print.header("Compressing final binary disk image")
+	run.runx("zstd", { "--fast=1", "-T0", build.image, "-o", build.image .. ".zst" })
+
+end)
+
+if not ok then
+	if type(err) == "string" and err ~= "" then
+		io.stderr:write("Error: " .. err .. "\n")
+	end
+	if build.trap then
+		cleanup.cleanup(build)
+	end
+	os.exit(1)
+end
