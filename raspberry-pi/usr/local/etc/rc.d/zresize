@@ -9,7 +9,7 @@ name="zresize"
 start_cmd="zresize_start"
 
 zresize_start() {
-	/bin/sh /sbin/zresize.sh
+	/sbin/zresize.lua
 }
 
 load_rc_config $name
