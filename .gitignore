@@ -1,7 +1,9 @@
 *.iso
+*.iso.zst
 *.img
 *.img.zst
 *.zfs
+*.zfs.zst
 *.manifest
 *.log
 *.sublime-workspace
