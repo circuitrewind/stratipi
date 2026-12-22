@@ -13,8 +13,9 @@ local LOADER = { aarch64 = "bootaa64.efi", amd64 = "BOOTX64.EFI" }
 function efi.part(build)
 	local part = build.device .. build.slice .. "1"
 	print.header("Creating FAT32 file system on " .. part)
+	-- LABEL 'cidata': nuageinit(7) scans for it to find local cloud-init data
 	run.run("newfs_msdos", { "-F", "32", "-S", "512", "-c", "1",
-		"-L", "EFIBOOT", part })
+		"-L", "cidata", part })
 
 	local efi_dir = build.root .. "/boot/efi"
 	fs.mkdir(efi_dir)

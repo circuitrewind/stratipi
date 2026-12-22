@@ -13,7 +13,7 @@ local LAYOUTS = {
 		{ "add", "-a", build.gpart_align, "-t", "freebsd", build.device } } end },
 	gpt = { slice = "p", parts = function(build) return {
 		{ "add", "-a", build.gpart_align, "-t", "ms-basic-data", "-s",
-			build.efi_size, "-l", "EFIBOOT", build.device },
+			build.efi_size, "-l", "cidata", build.device },
 		{ "add", "-a", build.gpart_align, "-t", "freebsd-zfs", "-l", build.label,
 			build.device } } end },
 }
