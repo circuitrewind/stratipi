@@ -1,0 +1,16 @@
+#!/bin/sh
+# PROVIDE: zresize
+# REQUIRE: zfs
+# KEYWORD: firstboot
+
+. /etc/rc.subr
+name="zresize"
+
+start_cmd="zresize_start"
+
+zresize_start() {
+	/bin/sh /sbin/zresize.sh
+}
+
+load_rc_config $name
+run_rc_command "$1"

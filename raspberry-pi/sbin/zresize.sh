@@ -21,13 +21,6 @@ if [ -z "$ZPOOL" ]; then
 fi
 
 
-# BAIL INSTANTLY IF OUR "EXPANDED" FLAG IS SET
-if zpool get -H -o value org.firstboot:expanded "$ZPOOL" 2>/dev/null | grep -q yes; then
-    echo "$DISK already expanded; skipping"
-    exit 0
-fi
-
-
 # BAIL IF WE'RE NOT IN A SINGLE-DISK ENVIRONMENT
 VDEVS=$(zpool status "$ZPOOL" | awk '
 	$1 == "config:" { in=1; next }
@@ -120,7 +113,6 @@ echo "New Partition Size: $NEW_SIZE (${NEW_MB}MB)"
 # VALIDATE WE HAVE ENOUGH FREE SPACE REMAINING TO DO CHANGES
 if [ "$FREE_MB" -lt "$CLEAR_MB" ]; then
 	echo "Partition already maximum size"
-	zpool set org.firstboot:expanded=yes "$ZPOOL"
 	exit 0
 fi
 
@@ -156,6 +148,3 @@ zpool online -e "$ZPOOL" "${VDEV}"
 
 echo "zpool list - post-expand"
 zpool list "$ZPOOL"
-
-# SET OUR "EXPANDED" FLAG TO PREVENT IT FROM HAPPENING AGAIN
-zpool set org.firstboot:expanded=yes "$ZPOOL"
