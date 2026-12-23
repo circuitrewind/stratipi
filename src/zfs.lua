@@ -149,7 +149,7 @@ end
 -- SET SANE POOL PROPS, SNAPSHOT -r @factory, SEND IT TO .zfs, SHOW HISTORY
 --------------------------------------------------------------------------------
 function zfs.finalize(build)
-	local out = build.script_dir .. "/" .. build.target .. ".zfs"
+	local out = build.script_dir .. "/" .. build.target .. ".zfs.zst"
 
 	print.header("Setting 'sane' zpool options for daily usage")
 	run.runx("zfs", { "set", "compression=on", "recordsize=128k",
@@ -158,7 +158,7 @@ function zfs.finalize(build)
 	print.header("Taking 'factory reset' ZFS snapshot")
 	zfs.snapshot(build.pool, "factory", true)
 
-	print.header("Exporting ZFS snapshot to " .. build.target .. ".zfs")
+	print.header("Exporting ZFS snapshot to " .. build.target .. ".zfs.zst")
 	run.pipeline({
 		{ "zfs", { "send", "-cep", build.pool .. "/ROOT/default@factory" } },
 		{ "zstd", { "--fast=1", "-T0" } } }, out)

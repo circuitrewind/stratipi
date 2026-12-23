@@ -251,7 +251,8 @@ end
 --------------------------------------------------------------------------------
 local function artifacts(build)
 	return { build.image, build.image .. ".zst",
-		build.script_dir .. "/" .. build.target .. ".zfs" }
+		build.script_dir .. "/" .. build.target .. ".zfs",
+		build.script_dir .. "/" .. build.target .. ".zfs.zst" }
 end
 
 
