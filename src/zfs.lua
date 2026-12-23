@@ -11,16 +11,16 @@ local zfs = {}
 
 
 --------------------------------------------------------------------------------
--- VALID COMPRESSORS, ENUMERATED EMPIRICALLY ON THE BUILD HOST (zfs 2.4.2):
--- on, off, lzjb, lz4, gzip[-1..9], zstd[-1..19]
+-- VALID COMPRESSORS PER THE ZFS DOCS: on, off, lzjb, lz4, zle,
+-- gzip[-1..9], zstd[-1..19], zstd-fast[-1..19]
 --------------------------------------------------------------------------------
 function zfs.valid_compress(c)
-	if c == "on" or c == "off" or c == "lzjb" or c == "lz4"
-			or c == "gzip" or c == "zstd" then
+	if c == "on" or c == "off" or c == "lzjb" or c == "lz4" or c == "zle"
+			or c == "gzip" or c == "zstd" or c == "zstd-fast" then
 		return true
 	end
 
-	local algo, level = c:match("^(%a+)%-(%d+)$")
+	local algo, level = c:match("^([%a-]+)%-(%d+)$")
 
 	if not algo then
 		return false
@@ -30,7 +30,7 @@ function zfs.valid_compress(c)
 		return tonumber(level) >= 1 and tonumber(level) <= 9
 	end
 
-	if algo == "zstd" then
+	if algo == "zstd" or algo == "zstd-fast" then
 		return tonumber(level) >= 1 and tonumber(level) <= 19
 	end
 

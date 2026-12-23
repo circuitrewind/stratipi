@@ -41,7 +41,8 @@ Options:
                     remove release/ artifacts, then exit
   -l                log the session to release/<target>.log
   -c <compressor>   ZFS compression for the image contents; default zstd-9
-                    (on, off, lzjb, lz4, gzip-1..9, zstd-1..19)
+                    (on, off, gzip, gzip-N, lz4, lzjb, zle, zstd, zstd-N,
+                    zstd-fast, zstd-fast-N)
 
 Environment:
   compress          same as -c

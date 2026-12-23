@@ -137,7 +137,8 @@ function project.validate(build)
 
 	if not zfs.valid_compress(build.compress) then
 		error("invalid compressor: '" .. build.compress
-			.. "' (on, off, lzjb, lz4, gzip-1..9, or zstd-1..19)", 0)
+			.. "' (on, off, lzjb, lz4, zle, gzip-1..9, zstd-1..19,"
+			.. " or zstd-fast[-1..19])", 0)
 	end
 
 	if build.efi_files ~= "" and not fs.is_dir(build.efi_files) then
