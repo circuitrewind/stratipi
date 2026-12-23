@@ -149,7 +149,8 @@ end
 -- SET SANE POOL PROPS, SNAPSHOT -r @factory, SEND IT TO .zfs, SHOW HISTORY
 --------------------------------------------------------------------------------
 function zfs.finalize(build)
-	local out = build.script_dir .. "/" .. build.target .. ".zfs.zst"
+	local out = build.release_dir .. "/" .. build.target .. ".zfs.zst"
+	build.zfs_file = out
 
 	print.header("Setting 'sane' zpool options for daily usage")
 	run.runx("zfs", { "set", "compression=on", "recordsize=128k",

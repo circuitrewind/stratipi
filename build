@@ -239,6 +239,11 @@ local ok, err = pcall(function()
 	print.header("Compressing final binary disk image")
 	run.runx("zstd", { "--fast=1", "-T0", build.image, "-o", build.image .. ".zst" })
 
+	-- WRITE SHA256 CHECKSUMS FOR THE BUILD ARTIFACTS
+	print.header("Writing artifact checksums")
+	fs.checksum({ build.image, build.image .. ".zst", build.zfs_file },
+		build.release_dir .. "/" .. build.target .. ".checksum")
+
 end)
 
 if not ok then

@@ -118,8 +118,9 @@ function project.config(build)
 	build.abi			= "FreeBSD:" .. build.version_major .. ":" .. build.arch
 	build.osversion		= build.version_major .. "0" .. build.version_minor .. "000"
 	build.label			= build.target:upper()
-	build.image			= build.script_dir .. "/" .. build.target .. ".img"
-	build.log_file		= build.script_dir .. "/" .. build.target .. ".log"
+	build.release_dir	= build.script_dir .. "/release"
+	build.image			= build.release_dir .. "/" .. build.target .. ".img"
+	build.log_file		= build.release_dir .. "/" .. build.target .. ".log"
 end
 
 

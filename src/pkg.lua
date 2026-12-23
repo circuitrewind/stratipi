@@ -101,7 +101,7 @@ end
 -- STORE PACKAGES/VERSIONS USED FOR THE BUILD IN AN AUDIT LOG
 --------------------------------------------------------------------------------
 function pkg.manifest(build)
-	local manifest = build.script_dir .. "/" .. build.target .. ".manifest"
+	local manifest = build.release_dir .. "/" .. build.target .. ".manifest"
 	local qout, qcode = run.capture("pkg", { "-r", build.root, "query", "%n-%v" })
 
 	if qcode ~= 0 then

@@ -2,6 +2,7 @@
 
 
 local lfs	= require("lfs")
+local libgen	= require("posix.libgen")
 local run	= require("run")
 
 local fs	= {}
@@ -174,6 +175,27 @@ end
 --------------------------------------------------------------------------------
 function fs.chown(owner, group, path)
 	run.shell("chown -h " .. owner .. ":" .. group .. " " .. run.quote(path))
+end
+
+
+
+
+--------------------------------------------------------------------------------
+-- WRITE sha256sum-STYLE CHECKSUMS FOR A LIST OF FILES TO AN OUTPUT FILE
+--------------------------------------------------------------------------------
+function fs.checksum(files, outfile)
+	local lines = {}
+
+	for _, file in ipairs(files) do
+		local out, code = run.capture("sha256sum", { file })
+		if code ~= 0 then
+			error("sha256sum failed: " .. file, 0)
+		end
+
+		local hash = out:match("^(%S+)")
+		lines[#lines + 1] = hash .. "  " .. libgen.basename(file) .. "\n"
+	end
+	fs.write(outfile, table.concat(lines))
 end
 
 

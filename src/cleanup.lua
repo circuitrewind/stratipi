@@ -144,9 +144,9 @@ end
 --------------------------------------------------------------------------------
 -- DISCOVER md UNITS STILL BACKED BY THIS TARGET'S .img
 --------------------------------------------------------------------------------
-local function discover_md(script_dir, target)
+local function discover_md(release_dir, target)
 	local found	= {}
-	local img	= script_dir .. "/" .. target .. ".img"
+	local img	= release_dir .. "/" .. target .. ".img"
 
 	if not fs.is_file(img) then
 		return found
@@ -198,7 +198,7 @@ end
 --------------------------------------------------------------------------------
 function cleanup.recover(build)
 	local pools = discover_pools(build.target)
-	local units = discover_md(build.script_dir, build.target)
+	local units = discover_md(build.release_dir, build.target)
 	local mounts = discover_mounts(build.target)
 
 	if #pools == 0 and #units == 0 and #mounts == 0 then
@@ -251,8 +251,9 @@ end
 --------------------------------------------------------------------------------
 local function artifacts(build)
 	return { build.image, build.image .. ".zst",
-		build.script_dir .. "/" .. build.target .. ".zfs",
-		build.script_dir .. "/" .. build.target .. ".zfs.zst" }
+		build.release_dir .. "/" .. build.target .. ".zfs",
+		build.release_dir .. "/" .. build.target .. ".zfs.zst",
+		build.release_dir .. "/" .. build.target .. ".checksum" }
 end
 
 
@@ -279,7 +280,7 @@ function cleanup.clean(build)
 	cleanup.recover(build)
 	cleanup.remove_artifacts(build)
 
-	local manifest = build.script_dir .. "/" .. build.target .. ".manifest"
+	local manifest = build.release_dir .. "/" .. build.target .. ".manifest"
 	if fs.is_file(manifest) then
 		fs.remove(manifest)
 	end
