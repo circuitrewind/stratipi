@@ -26,7 +26,37 @@ local function die(msg)
 	os.exit(1)
 end
 
--- PARSE COMMAND LINE: TARGET + OPTIONAL clean/-l/-c, IN ANY ORDER
+--------------------------------------------------------------------------------
+-- USAGE: DETAILED, USER-FACING, ON STDERR
+--------------------------------------------------------------------------------
+local function usage()
+	io.stderr:write([[Usage: build <target> [clean] [-l] [-c <compressor>]
+
+Builds a FreeBSD disk image for <target> and its dependency chain.
+Must be run as root. Artifacts land in release/.
+
+Options:
+  <target>          project directory to build (e.g. stratipi, raspberry-pi)
+  clean             recover leftover build state (zpool/md/mounts) and
+                    remove release/ artifacts, then exit
+  -l                log the session to release/<target>.log
+  -c <compressor>   ZFS compression for the image contents; default zstd-9
+                    (on, off, lzjb, lz4, gzip-1..9, zstd-1..19)
+
+Environment:
+  compress          same as -c
+  log=1             same as -l
+
+Artifacts (release/):
+  <target>.img      raw disk image
+  <target>.img.zst  compressed image
+  <target>.zfs.zst  compressed ZFS send stream
+  <target>.manifest packages/versions used
+  <target>.checksum sha256 checksums of the artifacts
+]])
+end
+
+-- PARSE COMMAND LINE: TARGET + OPTIONAL clean/-l/-c/-h, IN ANY ORDER
 local compress = os.getenv("compress")
 if compress == nil or compress == "" then
 	compress = "zstd-9"
@@ -36,7 +66,10 @@ local target, clean
 local i = 1
 while i <= #arg do
 	local opt = arg[i]
-	if opt == "-l" then
+	if opt == "-h" or opt == "--help" then
+		usage()
+		os.exit(0)
+	elseif opt == "-l" then
 		logging = true
 	elseif opt == "-c" then
 		i = i + 1
@@ -58,8 +91,8 @@ while i <= #arg do
 end
 
 if target == nil then
-	die("Usage: " .. (arg[0] or "build")
-		.. " <target> [clean] [-l] [-c <compressor>]")
+	usage()
+	os.exit(1)
 end
 
 -- PATHS ARE BASED ON THIS BUILD SCRIPT AND PROJECT FOR THIS BUILD
