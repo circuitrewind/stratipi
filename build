@@ -211,9 +211,7 @@ local ok, err = pcall(function()
 	build.metalog = build.root .. "/" .. build.target .. ".metalog"
 
 	-- RUN PRE-PACKAGE HOOK FOR EVERY DEPENDENCY
-	project.each(build, function(build, proj, dir)
-		hooks.run_hook(build, dir, "pre-package")
-	end)
+	hooks.run(build, "pre-package")
 
 	-- INSTALL PACKAGES FOR EVERY DEPENDENCY
 	pkg.install(build, pkglist)
@@ -227,12 +225,8 @@ local ok, err = pcall(function()
 	fs.remove(build.metalog)
 
 	-- RUN POST-PACKAGE / PRE-INSTALL HOOKS FOR EVERY DEPENDENCY
-	project.each(build, function(build, proj, dir)
-		hooks.run_hook(build, dir, "post-package")
-	end)
-	project.each(build, function(build, proj, dir)
-		hooks.run_hook(build, dir, "pre-install")
-	end)
+	hooks.run(build, "post-package")
+	hooks.run(build, "pre-install")
 
 	-- INSTALL THE OVERLAY FILESYSTEM (DIRECTORIES ONLY)
 	-- MUST RUN AFTER efi.part: boot/ FILES HERE WRITE THROUGH TO THE FAT
@@ -255,28 +249,16 @@ local ok, err = pcall(function()
 	efi.loader(build)
 
 	-- RUN POST-INSTALL HOOK FOR EVERY DEPENDENCY
-	project.each(build, function(build, proj, dir)
-		hooks.run_hook(build, dir, "post-install")
-	end)
+	hooks.run(build, "post-install")
 
 	-- CLEANUP TEMPORARY CACHE SYMLINK
 	print.header("Unlinking package cache")
 	fs.remove(build.root .. "/var/cache/pkg")
 
-	-- SET ZFS PROPERTIES, TAKE THE FACTORY SNAPSHOT, SEND IT, AND AUDIT
-	zfs.finalize(build)
-
-	-- CLEANUP ALL THE TEMPORARY STUFF WE DID
-	cleanup.cleanup(build)
-
-	-- COMPRESS FINAL IMAGE FILE
-	print.header("Compressing final binary disk image")
-	run.runx("zstd", { "--fast=1", "-T0", build.image, "-o", build.image .. ".zst" })
-
-	-- WRITE SHA256 CHECKSUMS FOR THE BUILD ARTIFACTS
-	print.header("Writing artifact checksums")
-	fs.checksum({ build.image, build.image .. ".zst", build.zfs_file },
-		build.release_dir .. "/" .. build.target .. ".checksum")
+	-- FINALIZE: THE HOOKS OWN THE TAIL (SEE freebsd/finalize.lua)
+	if not hooks.run(build, "finalize") then
+		error("no finalize hook found in the dependency chain", 0)
+	end
 
 end)
 

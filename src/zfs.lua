@@ -1,4 +1,4 @@
--- zfs.lua — create ZFS datasets from an ini file; finalize the build pool
+-- zfs.lua — create ZFS datasets from an ini file; dataset/snapshot helpers
 
 local fs	= require("fs")
 local print	= require("print")
@@ -131,6 +131,42 @@ end
 
 
 --------------------------------------------------------------------------------
+-- SET PROPERTIES ON pool; properties IS AN ARRAY OF "key=value" STRINGS
+--------------------------------------------------------------------------------
+function zfs.set(pool, properties)
+	local args = { "set" }
+	for _, prop in ipairs(properties) do
+		args[#args + 1] = prop
+	end
+	args[#args + 1] = pool
+	run.runx("zfs", args)
+end
+
+
+
+
+--------------------------------------------------------------------------------
+-- TRUE IF dataset EXISTS
+--------------------------------------------------------------------------------
+function zfs.exists(dataset)
+	local _, code = run.capture("zfs", { "list", "-H", "-o", "name", dataset })
+	return code == 0
+end
+
+
+
+
+--------------------------------------------------------------------------------
+-- RENAME dataset from TO to
+--------------------------------------------------------------------------------
+function zfs.rename(from, to)
+	run.runx("zfs", { "rename", from, to })
+end
+
+
+
+
+--------------------------------------------------------------------------------
 -- SNAPSHOT THE DATASET; recursive (FALSE BY DEFAULT) ADDS -r
 --------------------------------------------------------------------------------
 function zfs.snapshot(dataset, snapshot, recursive)
@@ -146,26 +182,12 @@ end
 
 
 --------------------------------------------------------------------------------
--- SET SANE POOL PROPS, SNAPSHOT -r @factory, SEND IT TO .zfs, SHOW HISTORY
+-- SEND snapshot (COMPRESSED VIA zstd) TO outfile
 --------------------------------------------------------------------------------
-function zfs.finalize(build)
-	local out = build.release_dir .. "/" .. build.target .. ".zfs.zst"
-	build.zfs_file = out
-
-	print.header("Setting 'sane' zpool options for daily usage")
-	run.runx("zfs", { "set", "compression=on", "recordsize=128k",
-		"sync=standard", build.pool })
-
-	print.header("Taking 'factory reset' ZFS snapshot")
-	zfs.snapshot(build.pool, "factory", true)
-
-	print.header("Exporting ZFS snapshot to " .. build.target .. ".zfs.zst")
+function zfs.send_compressed(snapshot, outfile)
 	run.pipeline({
-		{ "zfs", { "send", "-cep", build.pool .. "/ROOT/default@factory" } },
-		{ "zstd", { "--fast=1", "-T0" } } }, out)
-
-	print.header("zpool history")
-	zpool.history(build.pool)
+		{ "zfs", { "send", "-cep", snapshot } },
+		{ "zstd", { "--fast=1", "-T0" } } }, outfile)
 end
 
 
