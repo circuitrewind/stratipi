@@ -1,6 +1,7 @@
 
 local fs	= require("fs")
 local print	= require("print")
+local str	= require("str")
 local zfs	= require("zfs")
 
 local project = {}
@@ -9,13 +10,15 @@ local project = {}
 
 
 --------------------------------------------------------------------------------
--- ONE PROJECT NAME PER LINE IN <proj>/depends;
+-- ONE PROJECT NAME PER LINE IN <proj>/depends
 --------------------------------------------------------------------------------
 local function read_depends(dir)
 	local deps = {}
 
 	for line in fs.each_line(dir .. "/depends") do
-		if not line:match("^#") then
+		line = str.strip_comment(line)
+
+		if line ~= "" then
 			deps[#deps + 1] = line
 		end
 	end
@@ -157,7 +160,7 @@ function project.tokens(build, kind)
 	local args = {}
 	for _, proj in ipairs(build.deps) do
 		for line in fs.each_line(build.script_dir .. "/" .. proj .. "/" .. kind) do
-			line = line:gsub("#.*", "")
+			line = str.strip_comment(line)
 			for token in line:gmatch("%S+") do
 				args[#args + 1] = token
 			end

@@ -1,0 +1,11 @@
+# raspberry-pi datasets
+
+[swap]
+sparse=on
+size=1G
+volblocksize=4K
+org.freebsd:swap=on
+primarycache=metadata
+secondarycache=none
+checksum=off
+compression=off

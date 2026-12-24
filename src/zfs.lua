@@ -3,10 +3,10 @@
 local fs	= require("fs")
 local print	= require("print")
 local run	= require("run")
+local str	= require("str")
 local zpool	= require("zpool")
 
-local zfs = {}
-
+local zfs	= {}
 
 
 
@@ -57,9 +57,7 @@ function zfs.parse(ini_path)
 
 	for line in fs.each_line(ini_path) do
 		if not line:match("^[#;]") then
-
-			-- STRIP INLINE COMMENTS
-			line = line:gsub("%s*#.*$", "")
+			line = str.strip_comment(line)
 
 			local section = line:match("^%[(.*)%]$")
 
@@ -81,24 +79,43 @@ end
 
 
 --------------------------------------------------------------------------------
---CREATE ONE DATASET; dataset IS RELATIVE TO pool ("" = THE POOL
--- ITSELF); properties IS AN ARRAY OF "key=value" STRINGS — size= BECOMES
--- -V (ZVOL), EVERYTHING ELSE -o
+--CREATE A DATASET OR ZVOL
 --------------------------------------------------------------------------------
 function zfs.create(pool, dataset, properties)
 	local name = (dataset == nil or dataset == "") and pool
 		or (pool .. "/" .. dataset)
 	local args = { "create" }
+
 	for _, prop in ipairs(properties or {}) do
-		local size = prop:match("^size=(.+)$")
-		if size then
+		local key, val = str.split(prop, "=")
+
+		key = str.trim(key)
+		val = val and str.trim(val)
+
+		if key == "size" then
+			if not val then
+				error("size requires a value (size=<size>)", 0)
+			end
 			args[#args + 1] = "-V"
-			args[#args + 1] = size
+			args[#args + 1] = val
+
+		elseif key == "sparse" then
+			if val == nil or val == "on" then
+				args[#args + 1] = "-s"
+			elseif val ~= "off" then
+				error("invalid sparse value: '" .. val
+					.. "' (on or off)", 0)
+			end
+
+		elseif val == nil then
+			error("invalid dataset property: '" .. prop .. "'", 0)
+
 		else
 			args[#args + 1] = "-o"
-			args[#args + 1] = prop
+			args[#args + 1] = key .. "=" .. val
 		end
 	end
+
 	args[#args + 1] = name
 	print.output("zfs create " .. table.concat(args, " ", 2) .. "\n")
 	run.run("zfs", args)
@@ -135,9 +152,11 @@ end
 --------------------------------------------------------------------------------
 function zfs.set(pool, properties)
 	local args = { "set" }
+
 	for _, prop in ipairs(properties) do
 		args[#args + 1] = prop
 	end
+
 	args[#args + 1] = pool
 	run.runx("zfs", args)
 end
@@ -180,9 +199,11 @@ end
 --------------------------------------------------------------------------------
 function zfs.snapshot(dataset, snapshot, recursive)
 	local args = { "snapshot" }
+
 	if recursive then
 		args[#args + 1] = "-r"
 	end
+
 	args[#args + 1] = dataset .. "@" .. snapshot
 	run.runx("zfs", args)
 end
