@@ -1,0 +1,27 @@
+#!/bin/sh
+set -e
+
+# RESTORE THE BOOT DATASET TO ITS @factory SNAPSHOT, THEN REBOOT
+# PASS -y TO SKIP THE CONFIRMATION PROMPT
+
+# THE DATASET MOUNTED AT / IS THE BOOT ENVIRONMENT
+BOOT=$(mount -t zfs | awk '$3 == "/" { print $1; exit }')
+
+if [ -z "$BOOT" ]; then
+	echo "factory-reset: no ZFS dataset mounted at /" >&2
+	exit 1
+fi
+
+if [ "$1" != "-y" ]; then
+	printf 'Discard all changes since the factory snapshot and reboot? [y/N] '
+	read ANSWER || ANSWER=
+	case "$ANSWER" in
+	[yY]*) ;;
+	*) exit 0 ;;
+	esac
+fi
+
+echo "factory-reset: rolling back $BOOT to @factory"
+zfs rollback -R "$BOOT@factory"
+
+shutdown -r now
