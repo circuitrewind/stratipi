@@ -159,8 +159,17 @@ end
 --------------------------------------------------------------------------------
 -- RENAME dataset from TO to
 --------------------------------------------------------------------------------
-function zfs.rename(from, to)
-	run.runx("zfs", { "rename", from, to })
+function zfs.rename(from, to, no_remount)
+	local args = { "rename" }
+
+	if no_remount then
+		args[#args + 1] = "-u"
+	end
+
+	args[#args + 1] = from
+	args[#args + 1] = to
+
+	run.runx("zfs", args)
 end
 
 

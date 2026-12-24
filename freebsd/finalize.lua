@@ -21,7 +21,7 @@ if not zfs.exists(dataset) then
 end
 
 print.header("Renaming " .. dataset .. " to " .. dated)
-zfs.rename(dataset, dated)
+zfs.rename(dataset, dated, true)
 
 
 
