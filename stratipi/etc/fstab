@@ -1,5 +1,5 @@
 # Raspberry Pi Bootloader Partition
-/dev/msdosfs/cidata			/boot/efi	msdosfs	rw,noatime		0	0
+/dev/msdosfs/CIDATA			/boot/efi	msdosfs	rw,noatime		0	0
 
 # Some RAM filesystems for /tmp and /var/run
 # These are cleared and reset at powerdown
