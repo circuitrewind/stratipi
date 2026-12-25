@@ -3,6 +3,7 @@
 
 local lfs	= require("lfs")
 local libgen	= require("posix.libgen")
+local print	= require("print")
 local run	= require("run")
 
 local fs	= {}
@@ -187,6 +188,7 @@ function fs.checksum(files, outfile)
 	local lines = {}
 
 	for _, file in ipairs(files) do
+		print.output("sha256sum " .. file .. "\n")
 		local out, code = run.capture("sha256sum", { file })
 		if code ~= 0 then
 			error("sha256sum failed: " .. file, 0)
