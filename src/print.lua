@@ -1,9 +1,8 @@
--- print.lua — colored status output
 
 local print	= {}
 
 local label	= ""
-
+local log_file
 
 
 
@@ -19,28 +18,20 @@ local RESET	= "\27[0m"
 
 
 --------------------------------------------------------------------------------
--- LOG MODE (-l): STDOUT STAYS PLAIN FOR THE LOG; THE COLORED COPY GOES TO
--- /dev/tty WHEN ONE CAN BE OPENED. THE -l RE-EXEC SETS log= FOR THE CHILD.
+-- OPEN THE LOG FILE
 --------------------------------------------------------------------------------
-local log_mode = os.getenv("log") ~= nil
-local tty_file, tty_tried
+function print.set_log(path)
+	log_file = assert(io.open(path, "w"))
+end
 
 
 
 
 --------------------------------------------------------------------------------
--- WRITE text TO /dev/tty IF ONE IS AVAILABLE (BEST EFFORT)
+-- IS THE LOG FILE OPEN?
 --------------------------------------------------------------------------------
-local function tty_write(text)
-	if not tty_tried then
-		tty_tried = true
-		tty_file = io.open("/dev/tty", "w")
-	end
-
-	if tty_file then
-		tty_file:write(text)
-		tty_file:flush()
-	end
+function print.logging()
+	return log_file ~= nil
 end
 
 
@@ -57,11 +48,16 @@ end
 
 
 --------------------------------------------------------------------------------
--- WRITE A STRING TO STDOUT
+-- WRITE text TO STDOUT AND, WHEN THE LOG IS OPEN, TO THE LOG
 --------------------------------------------------------------------------------
 function print.output(text)
 	io.write(text)
 	io.flush()
+
+	if log_file then
+		log_file:write(text)
+		log_file:flush()
+	end
 end
 
 
@@ -93,14 +89,18 @@ function print.header(...)
 		error("header: expected 1 or 2 arguments", 2)
 	end
 
-	local colored = "\n" .. GREEN .. "[" .. BLUE .. name .. GREEN .. "]"
-		.. WHITE .. " " .. message .. RESET .. "\n"
+	if log_file then
+		-- PLAIN TO THE LOG, STYLED TO STDOUT
+		log_file:write("\n[" .. name .. "] " .. message .. "\n")
+		log_file:flush()
 
-	if log_mode then
-		print.output(colored:gsub("\27%[[0-9;]*m", ""))
-		tty_write(colored)
+		io.write("\n" .. GREEN .. "[" .. BLUE .. name .. GREEN .. "]"
+			.. WHITE .. " " .. message .. RESET .. "\n")
+		io.flush()
+
 	else
-		print.output(colored)
+		print.output("\n" .. GREEN .. "[" .. BLUE .. name .. GREEN .. "]"
+			.. WHITE .. " " .. message .. RESET .. "\n")
 	end
 end
 

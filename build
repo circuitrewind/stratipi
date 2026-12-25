@@ -128,22 +128,9 @@ local ok, err = pcall(function()
 	-- VALIDATE THE USER-FACING VALUES BEFORE PRIVILEGED WORK USES THEM
 	project.validate(build)
 
-	-- LOG MODE: RE-EXEC THE WHOLE SESSION UNDER sh, SO EVERYTHING THE BUILD
-	-- PRINTS LANDS IN THE LOG FILE AND ON STDIO AT THE SAME TIME. THE CHILD
-	-- RUNS WITHOUT -l (log SET EMPTY) SO IT DOES NOT RE-EXEC; THE rc FILE
-	-- PROPAGATES THE CHILD'S EXIT STATUS THROUGH THE PIPELINE.
+	-- LOG MODE: DUAL-WRITE ALL OUTPUT TO release/<target>.log FROM HERE ON
 	if logging then
-		local args = { run.quote(posix.stdlib.realpath(script_path)) }
-		for j = 1, #arg do
-			if arg[j] ~= "-l" then
-				args[#args + 1] = run.quote(arg[j])
-			end
-		end
-		local rc = os.tmpname()
-		local ok2 = os.execute(string.format(
-			"(log= %s 2>&1; echo $? > %s) | tee %s; exit $(cat %s; rm -f %s)",
-			table.concat(args, " "), rc, run.quote(build.log_file), rc, rc))
-		os.exit(ok2 and 0 or 1)
+		print.set_log(build.log_file)
 	end
 
 	project.summary(build)

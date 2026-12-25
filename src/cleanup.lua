@@ -286,7 +286,7 @@ function cleanup.clean(build)
 	end
 
 	-- KEEP THE LOG THIS SESSION IS WRITING UNDER -l
-	if os.getenv("log") == nil and fs.is_file(build.log_file) then
+	if not print.logging() and fs.is_file(build.log_file) then
 		fs.remove(build.log_file)
 	end
 end

@@ -1,28 +1,65 @@
--- run.lua — command execution (shell-free via posix; shell only when needed)
+-- run.lua — command execution
 
-local posix = require("posix")
-local print = require("print")
+local posix		= require("posix")
+local print		= require("print")
 
-local unistd = posix.unistd
-local wait = posix.sys.wait.wait
+local unistd	= posix.unistd
+local wait		= posix.sys.wait.wait
 
-local run = {}
+local run		= {}
 
+
+
+
+--------------------------------------------------------------------------------
 -- QUOTE A STRING FOR THE SHELL
+--------------------------------------------------------------------------------
 function run.quote(str)
 	return "'" .. str:gsub("'", "'\\''") .. "'"
 end
 
--- RUN prog WITH ARGS (NO SHELL); ERROR OUT ON NONZERO EXIT
+
+
+
+--------------------------------------------------------------------------------
+-- RUN prog WITH ARGS (NO SHELL); ERROR OUT ON NONZERO EXIT. WITH THE
+-- LOG OPEN, THE CHILD'S STDOUT+STDERR GO THROUGH A PIPE SO print.output
+-- CAN DUAL-WRITE THEM (TERMINAL + LOG)
+--------------------------------------------------------------------------------
 function run.run(prog, args)
 	args = args or {}
+
+	local read_fd, write_fd
+	if print.logging() then
+		read_fd, write_fd = unistd.pipe()
+	end
+
 	local pid = unistd.fork()
 	if pid == 0 then
+		if write_fd then
+			unistd.close(read_fd)
+			unistd.dup2(write_fd, 1)
+			unistd.dup2(write_fd, 2)
+			unistd.close(write_fd)
+		end
 		-- pcall: a THROWN execp (bad args) must still exit 127, not die
 		-- with flua's unpredictable uncaught-error status
 		pcall(unistd.execp, prog, args)
 		unistd._exit(127)
 	elseif pid > 0 then
+		if write_fd then
+			unistd.close(write_fd)
+		end
+		while read_fd do
+			local chunk = unistd.read(read_fd, 4096)
+			if not chunk or chunk == "" then
+				break
+			end
+			print.output(chunk)
+		end
+		if read_fd then
+			unistd.close(read_fd)
+		end
 		local _, how, exit_code = wait(pid)
 		if how ~= "exited" or exit_code ~= 0 then
 			error(string.format("command failed: %s%s (exit %s %s)",
@@ -34,7 +71,12 @@ function run.run(prog, args)
 	end
 end
 
+
+
+
+--------------------------------------------------------------------------------
 -- ECHO THE COMMAND LINE, THEN RUN IT (PARITY WITH (set -x ...) BLOCKS)
+--------------------------------------------------------------------------------
 function run.runx(prog, args)
 	args = args or {}
 	print.output("+ " .. prog
@@ -42,7 +84,12 @@ function run.runx(prog, args)
 	run.run(prog, args)
 end
 
+
+
+
+--------------------------------------------------------------------------------
 -- FORK+EXEC AND CAPTURE STDOUT; RETURN output, exit code (NO ERROR RAISED)
+--------------------------------------------------------------------------------
 function run.capture(prog, args)
 	local read_fd, write_fd = unistd.pipe()
 	local pid = unistd.fork()
@@ -70,7 +117,12 @@ function run.capture(prog, args)
 	end
 end
 
+
+
+
+--------------------------------------------------------------------------------
 -- CAPTURE STDOUT AS AN ARRAY OF LINES; RETURN lines, exit code
+--------------------------------------------------------------------------------
 function run.capture_lines(prog, args)
 	local out, exit_code = run.capture(prog, args)
 	local lines = {}
@@ -80,9 +132,14 @@ function run.capture_lines(prog, args)
 	return lines, exit_code
 end
 
+
+
+
+--------------------------------------------------------------------------------
 -- RUN cmds[1] | cmds[2] | ... > out (NO SHELL); EACH cmd IS {prog, args}.
 -- flua posix has no open(), SO THE PARENT BRIDGES THE FINAL PIPE INTO THE
 -- FILE. ERRORS ON ANY NONZERO EXIT.
+--------------------------------------------------------------------------------
 function run.pipeline(cmds, out)
 	assert(#cmds > 0, "pipeline needs at least one command")
 	local cmd_count = #cmds
@@ -162,7 +219,12 @@ function run.pipeline(cmds, out)
 	end
 end
 
+
+
+
+--------------------------------------------------------------------------------
 -- ESCAPE HATCH: RUN cmd THROUGH THE SHELL; ERROR OUT ON NONZERO EXIT
+--------------------------------------------------------------------------------
 function run.shell(cmd)
 	local ok, _, exit_code = os.execute(cmd)
 	if not ok then
@@ -171,4 +233,10 @@ function run.shell(cmd)
 	end
 end
 
+
+
+
+--------------------------------------------------------------------------------
+-- RETURN RUN MODULE
+--------------------------------------------------------------------------------
 return run
