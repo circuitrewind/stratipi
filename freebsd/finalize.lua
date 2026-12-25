@@ -14,7 +14,7 @@ local build		= ...
 -- VALIDATE ROOT/default, RENAME IT TO ROOT/<yyyy-mm-dd>
 --------------------------------------------------------------------------------
 local dataset	= build.pool .. "/ROOT/default"
-local dated	= build.pool .. "/ROOT/" .. os.date("%Y-%m-%d")
+local dated	= build.pool .. "/ROOT/" .. build.version
 
 if not zfs.exists(dataset) then
 	error("dataset not found: " .. dataset, 0)

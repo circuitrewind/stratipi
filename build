@@ -101,6 +101,7 @@ local build = {
 	script_dir = script_dir,
 	target = target,
 	compress = compress,
+	version = os.date("%Y-%m-%d"),
 }
 
 local build_dir = script_dir .. "/" .. target
@@ -241,9 +242,8 @@ local ok, err = pcall(function()
 
 	-- GENERATE VERSION FILE WITH BUILD DATE
 	print.header("Generating version file")
-	local version = os.date("%Y-%m-%d")
-	fs.write(build.root .. "/etc/version", version .. "\n")
-	print.text(version)
+	fs.write(build.root .. "/etc/version", build.version .. "\n")
+	print.text(build.version)
 
 	-- INSTALL THE BOOTLOADER
 	efi.loader(build)
