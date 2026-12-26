@@ -1,6 +1,6 @@
 # Beware! This file is rewritten by htop when settings are changed in the interface.
 # The parser is also very primitive, and not human-friendly.
-htop_version=3.4.0
+htop_version=3.5.3
 config_reader_min_version=3
 fields=0 48 17 18 38 39 2 46 47 49 1
 hide_kernel_threads=1
@@ -23,7 +23,9 @@ header_margin=1
 screen_tabs=1
 detailed_cpu_time=1
 cpu_count_from_one=0
+show_cpu_smt_labels=0
 show_cpu_usage=1
+sticky_follow=1
 show_cpu_frequency=1
 show_cpu_temperature=1
 degree_fahrenheit=0
@@ -35,10 +37,10 @@ enable_mouse=1
 delay=10
 hide_function_bar=0
 header_layout=two_50_50
-column_meters_0=AllCPUs Memory ZFSCARC ZFSARC
-column_meter_modes_0=1 1 2 2
-column_meters_1=Hostname System Tasks LoadAverage Uptime DiskIO NetworkIO
-column_meter_modes_1=2 2 2 2 2 2 2
+column_meters_0=AllCPUs Memory Swap ZFSCARC ZFSARC
+column_meter_modes_0=1 1 1 2 2
+column_meters_1=Clock Uptime Hostname System Tasks LoadAverage DiskIO NetworkIO
+column_meter_modes_1=2 2 2 2 2 2 2 2
 tree_view=0
 sort_key=46
 tree_sort_key=0
@@ -54,3 +56,5 @@ screen:Main=PID USER PRIORITY NICE M_VIRT M_RESIDENT STATE PERCENT_CPU PERCENT_M
 .sort_direction=-1
 .tree_sort_direction=1
 .all_branches_collapsed=0
+.stable_tree_view=0
+
