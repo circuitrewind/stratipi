@@ -1,6 +1,7 @@
 
 local fs	= require("fs")
 local print	= require("print")
+local run	= require("run")
 local str	= require("str")
 local zfs	= require("zfs")
 
@@ -89,9 +90,26 @@ end
 
 
 --------------------------------------------------------------------------------
+-- HOST ARCH FOR "inherit": uname -m, MAPPED (FreeBSD CALLS aarch64 "arm64")
+--------------------------------------------------------------------------------
+local UNAME_ARCH = { arm64 = "aarch64" }
+local function host_arch()
+	local out, code = run.capture("uname", { "-m" })
+	if code ~= 0 then
+		error("uname -m failed, cannot resolve inherit ARCH", 0)
+	end
+	local m = out:gsub("%s", "")
+	return UNAME_ARCH[m] or m
+end
+
+
+
+
+--------------------------------------------------------------------------------
 -- MERGE config FILES ACROSS THE DEP CHAIN (LATER PROJECTS OVERRIDE
--- EARLIER), ENSURE THE TARGET DECLARES ARCH+PARTITION, THEN FILL IN
+-- EARLIER), ENSURE THE TARGET DECLARES PARTITION, THEN FILL IN
 -- DEFAULTS. ORDER MATTERS: THE TARGET CHECK RUNS BEFORE DEFAULTS.
+-- ARCH: CLI WINS, THEN CONFIG/ENV, THEN "inherit" (THE HOST ARCH).
 --------------------------------------------------------------------------------
 function project.config(build)
 	build.config = {}
@@ -105,15 +123,23 @@ function project.config(build)
 		end
 	end
 
-	if not (get(build, "ARCH") and get(build, "PARTITION")) then
-		error(string.format("%s does not declare ARCH/PARTITION (directly or via dependencies)"
+	if not get(build, "PARTITION") then
+		error(string.format("%s does not declare PARTITION (directly or via dependencies)"
 			.. " - it is a base dependency, not a build target.", build.target), 0)
+	end
+
+	local arch = build.arch_opt
+	if arch == nil or arch == "" then
+		arch = get(build, "ARCH") or "inherit"
+	end
+	if arch == "inherit" then
+		arch = host_arch()
 	end
 
 	build.version_major	= get(build, "VERSION_MAJOR") or "15"
 	build.version_minor	= get(build, "VERSION_MINOR") or "2"
 	build.image_size	= get(build, "IMAGE_SIZE") or "7G"
-	build.arch			= get(build, "ARCH")
+	build.arch			= arch
 	build.partition		= get(build, "PARTITION")
 	build.efi_size		= get(build, "EFI_SIZE") or "100M"
 	build.gpart_align	= get(build, "GPART_ALIGN") or "1M"

@@ -30,7 +30,7 @@ end
 -- USAGE: DETAILED, USER-FACING, ON STDERR
 --------------------------------------------------------------------------------
 local function usage()
-	io.stderr:write([[Usage: build <target> [clean] [-l] [-c <compressor>]
+	io.stderr:write([[Usage: build <target> [clean] [-l] [-c <compressor>] [--arch <arch>]
 
 Builds a FreeBSD disk image for <target> and its dependency chain.
 Must be run as root. Artifacts land in release/.
@@ -43,10 +43,13 @@ Options:
   -c <compressor>   ZFS compression for the image contents; default zstd-9
                     (on, off, gzip, gzip-N, lz4, lzjb, zle, zstd, zstd-N,
                     zstd-fast, zstd-fast-N)
+  --arch <arch>     target architecture (e.g. aarch64, amd64); default
+                    inherit — the build host's architecture
 
 Environment:
   compress          same as -c
   log=1             same as -l
+  ARCH              same as --arch
 
 Artifacts (release/):
   <target>.img      raw disk image
@@ -63,7 +66,7 @@ if compress == nil or compress == "" then
 	compress = "zstd-9"
 end
 local logging = os.getenv("log") == "1"
-local target, clean
+local target, clean, arch_opt
 local i = 1
 while i <= #arg do
 	local opt = arg[i]
@@ -81,6 +84,14 @@ while i <= #arg do
 		compress = compress:gsub("^=", "")
 	elseif opt:match("^-c=") then
 		compress = opt:match("^-c=(.*)")
+	elseif opt == "--arch" then
+		i = i + 1
+		arch_opt = arg[i]
+		if arch_opt == nil then
+			die("Invalid option")
+		end
+	elseif opt:match("^--arch=") then
+		arch_opt = opt:match("^--arch=(.*)")
 	elseif opt == "clean" then
 		clean = true
 	elseif target == nil and not opt:match("^%-") then
@@ -101,6 +112,7 @@ local build = {
 	script_dir = script_dir,
 	target = target,
 	compress = compress,
+	arch_opt = arch_opt,
 	version = os.date("%Y-%m-%d"),
 }
 
