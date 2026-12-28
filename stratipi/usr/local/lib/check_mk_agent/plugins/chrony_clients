@@ -3,17 +3,6 @@
 import subprocess
 
 
-_WINDOWS = (
-    ("1m",           60),
-    ("5m",          300),
-    ("15m",         900),
-    ("1h",        3_600),
-    ("day",      86_400),
-    ("week",    604_800),
-    ("month", 2_592_000),
-)
-
-
 
 
 ################################################################################
@@ -36,10 +25,10 @@ def seconds(sec: str) -> int:
 
 
 ################################################################################
-# Stream "chronyc clients" output line-by-line and bucket each client directly.
-# Counts flow straight from the pipe into the buckets.
+# Stream "chronyc clients" output line-by-line and count clients seen in the
+# last 60 seconds.
 ################################################################################
-def chronyc_clients() -> dict[str, int] | None:
+def chronyc_clients() -> int | None:
     try:
         proc = subprocess.Popen(
             ["chronyc", "-n", "clients"],
@@ -51,8 +40,7 @@ def chronyc_clients() -> dict[str, int] | None:
     except Exception:
         return None
 
-    counts = {label: 0 for label, _ in _WINDOWS}
-    total = 0
+    count = 0
 
     try:
         for line in iter(proc.stdout.readline, ""):
@@ -64,11 +52,8 @@ def chronyc_clients() -> dict[str, int] | None:
             if len(parts) < 6:
                 continue
 
-            age = seconds(parts[5])
-            total += 1
-            for label, secs in _WINDOWS:
-                if age <= secs:
-                    counts[label] += 1
+            if seconds(parts[5]) <= 60:
+                count += 1
     except Exception:
         proc.terminate()
         return None
@@ -78,8 +63,7 @@ def chronyc_clients() -> dict[str, int] | None:
     if proc.returncode != 0:
         return None
 
-    counts["_total"] = total
-    return counts
+    return count
 
 
 
@@ -88,22 +72,16 @@ def chronyc_clients() -> dict[str, int] | None:
 # Do all the things!
 ################################################################################
 def main():
-    counts = chronyc_clients()
+    count = chronyc_clients()
 
     # Ya b0rkt it! :(
-    if counts is None:
+    if count is None:
         print("2 \"Chrony requests\" Error querying chronyc")
-        print("2 \"Chrony requests long-term\" Error querying chronyc")
-        print("2 \"Chrony requests total\" Error querying chronyc")
         return
 
-    # Convert totals to requests/sec
-    rates = {label: counts[label] / secs for label, secs in _WINDOWS}
+    rate = count / 60
 
-    total = counts["_total"]
-    print(f'0 "Chrony requests" 1m={rates["1m"]:.4f}|5m={rates["5m"]:.2f}|15m={rates["15m"]:.2f}|1h={rates["1h"]:.2f} 1m: {rates["1m"]:.2f}, 5m: {rates["5m"]:.2f}, 15m: {rates["15m"]:.2f}, 1h: {rates["1h"]:.2f}')
-    print(f'0 "Chrony requests long-term" day={rates["day"]:.2f}|week={rates["week"]:.2f}|month={rates["month"]:.2f} Day: {rates["day"]:.2f}, Week: {rates["week"]:.2f}, Month: {rates["month"]:.2f}')
-    print(f'0 "Chrony requests total" total={total} Total clients: {total}')
+    print(f'0 "Chrony requests" requests={rate:.4f} Requests: {rate:.2f}/s')
 
 
 
