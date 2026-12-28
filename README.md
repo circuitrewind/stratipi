@@ -113,6 +113,8 @@ cd stratipi
 ```
 Yes, it is literally that simple and easy to run the build process to generate your own disk image file!
 
+For documentation on the build system itself — project files, hooks, and the overlay filesystem — see [BUILDING.md](BUILDING.md).
+
 ---
 
 ## License
