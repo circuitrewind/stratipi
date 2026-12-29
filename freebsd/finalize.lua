@@ -56,6 +56,17 @@ cleanup.cleanup(build)
 print.header("Compressing final binary disk image")
 run.runx("zstd", { "--fast=1", "-T0", build.image, "-o", build.image .. ".zst" })
 
-print.header("Writing artifact checksums")
-fs.checksum({ build.image, build.image .. ".zst", build.zfs_file },
-	build.release_dir .. "/" .. build.target .. ".checksum")
+-- CHECKSUMS ONLY WITH -l: TEST BUILDS SKIP TO SAVE HASHING TIME
+if print.logging() then
+	print.header("Writing artifact checksums")
+	fs.checksum(
+		{
+			build.image,
+			build.image .. ".zst",
+			build.zfs_file,
+			build.release_dir .. "/" .. build.target .. ".manifest",
+			build.log_file
+		},
+		build.release_dir .. "/" .. build.target .. ".checksum"
+	)
+end
