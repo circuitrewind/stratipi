@@ -3,8 +3,12 @@
 
 local lfs	= require("lfs")
 local libgen	= require("posix.libgen")
+local posix	= require("posix")
 local print	= require("print")
 local run	= require("run")
+
+local unistd	= posix.unistd
+local wait	= posix.sys.wait.wait
 
 local fs	= {}
 
@@ -182,21 +186,67 @@ end
 
 
 --------------------------------------------------------------------------------
--- WRITE sha256sum-STYLE CHECKSUMS FOR A LIST OF FILES TO AN OUTPUT FILE
+-- WRITE sha256sum-STYLE CHECKSUMS FOR A LIST OF FILES TO AN OUTPUT FILE.
 --------------------------------------------------------------------------------
 function fs.checksum(files, outfile)
-	local lines = {}
-
+	-- LIST PHASE: EVERY COMMAND LINE BEFORE ANY HASHING BEGINS
 	for _, file in ipairs(files) do
 		print.output("sha256sum " .. file .. "\n")
-		local out, code = run.capture("sha256sum", { file })
-		if code ~= 0 then
-			error("sha256sum failed: " .. file, 0)
+	end
+
+	-- FORK PHASE: ONE CHILD PER FILE, RESULT BACK VIA ITS OWN PIPE
+	local pids, reads, writes = {}, {}, {}
+
+	for _, file in ipairs(files) do
+		local read_fd, write_fd = unistd.pipe()
+		local pid = unistd.fork()
+
+		if pid == 0 then
+			unistd.close(read_fd)
+			unistd.dup2(write_fd, 1)
+			unistd.close(write_fd)
+			pcall(unistd.execp, "sha256sum", { file })
+			unistd._exit(127)
+		elseif pid > 0 then
+			pids[#pids + 1] = pid
+			reads[#reads + 1] = read_fd
+			writes[#writes + 1] = write_fd
+		else
+			error("fork failed: sha256sum " .. file, 0)
+		end
+	end
+
+	for _, write_fd in ipairs(writes) do
+		unistd.close(write_fd)
+	end
+
+	-- COLLECT PHASE: LIST ORDER; THE CHILDREN RAN IN PARALLEL ANYWAY
+	local lines = {}
+
+	for i, file in ipairs(files) do
+		local chunks = {}
+
+		while true do
+			local chunk = unistd.read(reads[i], 4096)
+			if not chunk or chunk == "" then
+				break
+			end
+			chunks[#chunks + 1] = chunk
 		end
 
+		unistd.close(reads[i])
+
+		local _, how, exit_code = wait(pids[i])
+		if how ~= "exited" or exit_code ~= 0 then
+			error(string.format("sha256sum failed: %s (exit %s %s)",
+				file, how or "?", exit_code or -1), 0)
+		end
+
+		local out = table.concat(chunks)
 		local hash = out:match("^(%S+)")
 		lines[#lines + 1] = hash .. "  " .. libgen.basename(file) .. "\n"
 	end
+
 	fs.write(outfile, table.concat(lines))
 end
 
